@@ -47,6 +47,7 @@ RadioLib/src/hal/RPiPico/PicoHal.cpp
     usr_lib/ur_nb.c
     mst_ur_proc.cpp
     mst_rf_cmd_proc.cpp
+    slv_stat.cpp
     )
 
 

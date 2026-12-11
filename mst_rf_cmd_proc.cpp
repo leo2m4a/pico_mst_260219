@@ -2,6 +2,7 @@
 #include "pico/stdlib.h"
 #include "global_def.h"
 #include "mst_rf_cmd_proc.h"
+#include "slv_stat.h"
 
 uint8_t mst_rf_cmd_process(uint8_t *inbuf,uint8_t *rspbuf,uint8_t *rspleng,uint8_t *dispbuf)
 {
@@ -104,25 +105,41 @@ uint8_t mst_compose_ur_rsp_wfwd(uint8_t *inbuf,uint8_t *outbuf)
 // [fix] 由 16 bytes 加長到 24 bytes：原本 byte 15 固定填 0xAA、長度只到 15，
 //       slave 回應裡的 DS18B20（inbuf[15..16]）傳不到 host。
 //
-//  byte : 0    1    2    3    4    5    6     7     8    9   10    11    12    13    14    15   16   17-22  23
-//  value: A0   18   MID  SID  AA   04   tmpH  tmpL  rly  io  adc0  humH  humL  adcH  adcL  dsH  dsL  00     AA
+//  byte : 0    1    2    3    4    5    6     7     8    9   10    11    12    13    14    15   16   17   18    19   20-22  23
+//  value: A0   18   MID  SID  AA   04   tmpH  tmpL  rly  io  adc0  humH  humL  adcH  adcL  dsH  dsL  age  miss  seq  00     AA
 //  (byte 6-16 直接取自 slave 回應 inbuf[6..16]；byte 0-14 位置與舊 16-byte 格式相同)
+//
+// byte 17 age  : 這筆資料的年齡（秒）。0..254 為秒數，0xff = 從開機到現在沒收到過。
+//                目前這個函式只在「剛收到回應」時被呼叫，所以實際上固定是 0；
+//                欄位先留著，等 master 改成回快取（host 讀取不再等 RF 來回）就會有值。
+//                host 端的解析可以現在就寫好，不必等那一步。
+// byte 18 miss : 這台 slave 連續未回應的次數，0 = 上一次 poll 有回。host 直接用這個
+//                判斷離線，不必自己設逾時——導入 TDMA 後一輪要好幾秒，host 自己算
+//                很容易把「還沒輪到」誤判成「掛了」。0xff 為飽和值。
+// byte 19 seq  : 每收到一次該 slave 的回應就 +1（255 之後繞回 0）。host 比對相鄰兩筆
+//                的差值就知道中間有沒有漏接。將來導入 TDMA 可以改成 frame 序號。
 uint8_t mst_compose_rf_rsp_echo(uint8_t *inbuf,uint8_t *outbuf)
 {
   uint8_t ret=24;
+  uint8_t sid = *(inbuf+3);
   int i;
   *(outbuf+0) = 0xa0;
   *(outbuf+1) = ret;
   *(outbuf+2) = *(inbuf+2);
-  *(outbuf+3) = *(inbuf+3);
+  *(outbuf+3) = sid;
   //
   *(outbuf+4) = 0xaa;
   *(outbuf+5) = 4;
   // 6..16: tempH, tempL, rly, io, adc0, humH, humL, adcH, adcL, dsH, dsL
   for(i=6;i<=16;i++)
   {*(outbuf+i) = *(inbuf+i);}
-  // 17..22: 保留
-  for(i=17;i<=22;i++)
+  // 收到回應 → 更新這台的狀態（清掉未回應計數、序號 +1），再填進 byte 17..19
+  slvstat_reply(sid);
+  *(outbuf+17) = slvstat_age_s(sid);
+  *(outbuf+18) = slvstat_miss(sid);
+  *(outbuf+19) = slvstat_seq(sid);
+  // 20..22: 保留
+  for(i=20;i<=22;i++)
   {*(outbuf+i) = 0;}
   *(outbuf+23) = 0xaa;
   return ret;

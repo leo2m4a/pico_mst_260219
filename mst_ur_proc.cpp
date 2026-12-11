@@ -4,6 +4,7 @@
 #include "mst_ur_proc.h"
 #include "hardware/i2c.h"
 #include "usr_lib/at24c32.h"
+#include "slv_stat.h"
 
 
 extern uint8_t gPARAM_ACT_DATA[8];
@@ -48,6 +49,9 @@ uint8_t mst_compose_rf_bcn(uint8_t *val,uint8_t sec,uint8_t min,uint8_t hour)
 uint8_t mst_compose_rf_poll(uint8_t *val,uint8_t sid)
 {
   uint8_t ret = 12;
+  // 記錄「已對這台發出 poll」。如果上一次的 poll 還沒等到回應就又發了一次，
+  // slvstat 會把上一輪計為一次未回應，之後填進 0xA0 的 byte 18 給 host。
+  slvstat_poll_sent(sid);
   *(val+0) = 0x55;
   *(val+1) = ret;
   *(val+2) = MY_MID;
