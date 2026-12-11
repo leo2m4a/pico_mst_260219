@@ -426,12 +426,22 @@ int main()
     // Create a new instance of the SX1262 radio
     radio = new SX1262(module);
     // 922.5 MHz：台灣 LoRa 免執照頻段 920–925 MHz 的中間。master / slave 必須相同。
-    state = radio->begin(922.5,125.0,7,5,0x12,20);
+    state = radio->begin(922.5,125.0,7,5,0x12,RF_TX_POWER_DBM);
     if (state != RADIOLIB_ERR_NONE) {
         //printf("Failed to initialize radio, code %d\n", state);
         while (true);
-    }   
-    state = radio->startReceive();    
+    }
+    // [tx power] 必須在 begin() 之後把 OCP 設回 SX1262 的裝置預設值，否則 PA 電流
+    //            被 RadioLib 壓在 60 mA，實際輸出達不到 RF_TX_POWER_DBM 設定的功率。
+    //            詳細原因見 global_def.h 的 RF_OCP_MA 註解。
+    state = radio->setCurrentLimit(RF_OCP_MA);
+    if (state != RADIOLIB_ERR_NONE) {
+        gPARAM_rf_ocp_ma = 0;          // 設定失敗
+    } else {
+        // 讀回暫存器確認真的寫進去了（getCurrentLimit() 是讀 OCP 暫存器再換算）
+        gPARAM_rf_ocp_ma = (uint16_t)(radio->getCurrentLimit() + 0.5f);
+    }
+    state = radio->startReceive();
     // For more examples of SPI use see https://github.com/raspberrypi/pico-examples/tree/master/spi
 
     // I2C Initialisation. Using it at 400Khz.
@@ -470,6 +480,21 @@ int main()
     lcd_init();
     lcd_set_cursor(0,3);
     lcd_string(FW_VERSION);   // 版號定義在 global_def.h
+
+    // [tx power] 把實際生效的發射設定報出來。stdio 走 USB CDC（見 CMakeLists.txt），
+    //   接 USB 的話用任何序列埠終端機就能看到。
+    printf("RF: %d dBm, OCP %u mA (expect %u)\n",
+           RF_TX_POWER_DBM, (unsigned)gPARAM_rf_ocp_ma, (unsigned)RF_OCP_MA);
+    // OCP 沒設到預期值 → 實際輸出會低於設定的功率，這是真的故障，在 LCD 上停住讓人看到。
+    // 正常情況不佔用開機時間，也不佔用 LCD 版面。
+    if (gPARAM_rf_ocp_ma < (uint16_t)RF_OCP_MA)
+    {
+      char sOcp[17];
+      snprintf(sOcp, sizeof(sOcp), "!OCP %u", (unsigned)gPARAM_rf_ocp_ma);
+      lcd_set_cursor(1,0);
+      lcd_string(sOcp);
+      sleep_ms(3000);
+    }
     //lcd_set_cursor(1,0);lcd_string("X");
     //lcd_set_cursor(2,0);lcd_string("Y");
     //lcd_set_cursor(3,0);lcd_string("Z");
