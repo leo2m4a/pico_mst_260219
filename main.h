@@ -33,6 +33,9 @@ uint8_t gDisp_BUF_3[8];
 uint8_t gPARAM_APOLL_SID[8]= {0x81,0x82,0x83,0x84,0,0,0,0};
 uint8_t gPARAM_APOLL_en;
 uint8_t gPARAM_APOLL_cnt;
+// [autopoll] 100 ms 跳數計數器，數到 APOLL_INTERVAL_100MS 就觸發一次輪詢。
+//   在 timer 回呼（中斷）裡遞增，所以要 volatile。
+volatile uint8_t gPARAM_APOLL_tick;
 uint8_t gPARAM_APOLL_cnt_lmt;
 uint8_t gPARAM_APOLL_RXDATA[16];
 

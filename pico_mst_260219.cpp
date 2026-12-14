@@ -110,6 +110,9 @@ void param_init(void)
    // gPARAM_APOLL_SID[8] ;
     gPARAM_APOLL_en = 0;
     gPARAM_APOLL_cnt=0;
+    gPARAM_APOLL_tick=0;
+    // 輪詢的台數 = gPARAM_APOLL_cnt_lmt + 1，SID 取自 gPARAM_APOLL_SID[]（main.h，最多 8 台）。
+    // 一圈時間 = APOLL_INTERVAL_100MS x 100 ms x (gPARAM_APOLL_cnt_lmt + 1)。
     gPARAM_APOLL_cnt_lmt = 3;
 }
 
@@ -322,20 +325,37 @@ bool repeating_timer_callback(__unused struct repeating_timer *t) {
       {
         actflag_set(0x40);//display
       }
-      else if(gPARAM_fcnt_1s % 2 == 1)
-      {
-        if(gPARAM_APOLL_en == 1)
-          {
-            if(gPARAM_APOLL_cnt >= gPARAM_APOLL_cnt_lmt)
-            {gPARAM_APOLL_cnt=0;}
-            else
-            {gPARAM_APOLL_cnt++;}
-             actflag_set(0x80);//auto pool??
-          }
-      }
-    }  
+    }
     else
     {gPARAM_fcnt_100ms++;}
+
+    // [autopoll] 間隔改由 global_def.h 的 APOLL_INTERVAL_100MS 控制。
+    //   原本寫在上面那個「每秒一次」的 if/else 鏈裡、條件是「奇數秒」，所以
+    //   最快只能每秒一台，而且遇到 beacon 秒或顯示秒就整個被 else-if 跳過、該輪
+    //   直接漏掉。現在移到 100 ms 這一層，間隔可以細到 200 ms，也不會再被跳過。
+    //
+    //   主迴圈的旗標處理順序是 host(0x2) -> beacon(0x10) -> 顯示(0x40) -> 輪詢(0x80)，
+    //   所以同一跳裡 beacon 和輪詢都被設定時，beacon 先送、輪詢留在旗標裡等下一輪
+    //   主迴圈，只是晚一點點送出去，不會遺失。
+    if(gPARAM_APOLL_en == 1)
+    {
+      if(gPARAM_APOLL_tick >= (APOLL_INTERVAL_100MS - 1))
+      {
+        gPARAM_APOLL_tick = 0;
+        if(gPARAM_APOLL_cnt >= gPARAM_APOLL_cnt_lmt)
+        {gPARAM_APOLL_cnt=0;}
+        else
+        {gPARAM_APOLL_cnt++;}
+        actflag_set(0x80);//auto poll
+      }
+      else
+      {gPARAM_APOLL_tick++;}
+    }
+    else
+    {
+      // 關閉輪詢時把計數歸零，下次打開才會從完整的一個間隔開始算
+      gPARAM_APOLL_tick = 0;
+    }
 
     return true;
 }
