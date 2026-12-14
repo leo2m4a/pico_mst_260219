@@ -11,6 +11,7 @@
 #include "at24c32.h"
 #include "global_def.h"
 #include "main.h"
+#include "slv_stat.h"   // [alive] 在線台數統計
 #include "mst_ur_proc.h"
 #include "mst_rf_cmd_proc.h"
 #include "ur_nb.h"   // [non-blocking UART]
@@ -811,6 +812,16 @@ int main()
       else if((gPARAM_actflag & 0x40) == 0x40)//periodic
       {
          actflag_clr(0x40);
+         // [alive] 第 0 行最後兩格顯示目前在線的 slave 台數（十進位）。
+         //   自動輪詢本來就是給「沒有接 host」的時候測試用的，所以把結果直接顯示在
+         //   LCD 上，不必靠 host 解 0xA0 封包才看得到。
+         //   判定方式：曾經回應過、而且連續未回應次數沒超過 SLV_ALIVE_MISS_MAX（slv_stat.h）。
+         //   想看「是哪幾台」而不只是「幾台」的話，把下面兩行換成
+         //     uint16_t m = slvstat_alive_mask();
+         //     lcd_set_cursor(0,12); lcd_hex((uint8_t)(m>>8)); lcd_hex((uint8_t)(m&0xff));
+         //   bit n 對應 slave 編號 n（SID 0x8n），四位十六進位剛好放得下 16 台。
+         lcd_set_cursor(0,14);
+         lcd_hex2dec(slvstat_alive_count());
          //display periodically
          if(!(gDisp_BUF_2[0] == 0))
          {

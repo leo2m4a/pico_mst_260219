@@ -28,41 +28,68 @@ static bool     s_valid[SLV_STAT_N];     // 曾經收到過回應
 // 上一次的 poll 還沒等到回應就又發了一次，代表上一輪這台沒回 → 累計一次。
 void slvstat_poll_sent(uint8_t sid)
 {
-    if (sid >= SLV_STAT_N) { return; }
-    if (s_pending[sid] && (s_miss[sid] < 0xff)) { s_miss[sid]++; }
-    s_pending[sid] = true;
+    if (!SLV_SID_IS_UNICAST(sid)) { return; }   // 0xff 廣播等等不列入統計
+    uint8_t i = SLV_SID_TO_IDX(sid);
+    if (s_pending[i] && (s_miss[i] < 0xff)) { s_miss[i]++; }
+    s_pending[i] = true;
 }
 
 // 收到該 slave 的回應時呼叫。
 void slvstat_reply(uint8_t sid)
 {
-    if (sid >= SLV_STAT_N) { return; }
-    s_t_rx_us[sid] = time_us_64();
-    s_miss[sid]    = 0;
-    s_pending[sid] = false;
-    s_valid[sid]   = true;
-    s_seq[sid]++;   // 刻意讓它在 255 之後繞回 0，host 比對相鄰兩筆的差值即可
+    if (!SLV_SID_IS_UNICAST(sid)) { return; }
+    uint8_t i = SLV_SID_TO_IDX(sid);
+    s_t_rx_us[i] = time_us_64();
+    s_miss[i]    = 0;
+    s_pending[i] = false;
+    s_valid[i]   = true;
+    s_seq[i]++;   // 刻意讓它在 255 之後繞回 0，host 比對相鄰兩筆的差值即可
 }
 
 // 資料年齡（秒）。0..254 為實際秒數（254 表示 254 秒以上），
 // SLV_AGE_NEVER(0xff) 表示從開機到現在沒收到過。
 uint8_t slvstat_age_s(uint8_t sid)
 {
-    if (sid >= SLV_STAT_N) { return SLV_AGE_NEVER; }
-    if (!s_valid[sid])     { return SLV_AGE_NEVER; }
+    if (!SLV_SID_IS_UNICAST(sid)) { return SLV_AGE_NEVER; }
+    uint8_t i = SLV_SID_TO_IDX(sid);
+    if (!s_valid[i])              { return SLV_AGE_NEVER; }
 
-    uint64_t d = (time_us_64() - s_t_rx_us[sid]) / 1000000u;
+    uint64_t d = (time_us_64() - s_t_rx_us[i]) / 1000000u;
     return (d > 254u) ? (uint8_t)254u : (uint8_t)d;
 }
 
 uint8_t slvstat_miss(uint8_t sid)
 {
-    if (sid >= SLV_STAT_N) { return 0xff; }
-    return s_miss[sid];
+    if (!SLV_SID_IS_UNICAST(sid)) { return 0xff; }
+    return s_miss[SLV_SID_TO_IDX(sid)];
 }
 
 uint8_t slvstat_seq(uint8_t sid)
 {
-    if (sid >= SLV_STAT_N) { return 0; }
-    return s_seq[sid];
+    if (!SLV_SID_IS_UNICAST(sid)) { return 0; }
+    return s_seq[SLV_SID_TO_IDX(sid)];
+}
+
+// [alive] 「在線」= 曾經回應過，而且連續未回應次數沒超過 SLV_ALIVE_MISS_MAX。
+//   注意這是「master 記錄到的」在線數，不是「實際存在的」台數：
+//   沒有被放進 gPARAM_APOLL_SID[] 輪詢的 slave 永遠不會被問到，自然也不會在線。
+uint16_t slvstat_alive_mask(void)
+{
+    uint16_t m = 0;
+    for (uint8_t i = 0; i < SLV_STAT_N; i++)
+    {
+        if (s_valid[i] && (s_miss[i] <= SLV_ALIVE_MISS_MAX))
+        {
+            m |= (uint16_t)(1u << i);
+        }
+    }
+    return m;
+}
+
+uint8_t slvstat_alive_count(void)
+{
+    uint16_t m = slvstat_alive_mask();
+    uint8_t  n = 0;
+    while (m) { n += (uint8_t)(m & 1u); m >>= 1; }
+    return n;
 }
