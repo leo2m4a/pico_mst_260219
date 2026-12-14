@@ -27,7 +27,7 @@ static inline void actflag_clr(uint32_t m)
 #endif
 
 // 韌體版號：開機時顯示在 LCD，用來確認新程式真的燒進去了。每次改完程式請加一號。
-#define FW_VERSION "m013"
+#define FW_VERSION "m014"
 
 // ---------------------------------------------------------------------------
 // [autopoll] 自動輪詢的間隔

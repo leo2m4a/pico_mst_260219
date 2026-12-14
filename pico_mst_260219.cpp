@@ -663,12 +663,6 @@ int main()
       {
         actflag_clr(0x02);
         //process urrx
-        #if 0
-        lcd_set_cursor(2,0);
-        lcd_hex((uint8_t)(gPARAM_UR1RX_buf[0]&0xff));
-        lcd_hex((uint8_t)(gPARAM_UR1RX_buf[1]&0xff));
-        lcd_hex((uint8_t)(gPARAM_UR1RX_buf[3]&0xff));
-        #endif
         #if 1
           ret = mst_ur_cmd_process(&gPARAM_UR1RX_buf[0],&gPARAM_UR1TX_buf[0],&gPARAM_UR1TX_buf_leng,&gPARAM_RFTX_buf[0],&gPARAM_RFTX_buf_leng);
           
@@ -836,16 +830,6 @@ int main()
          //lcd_hex(TS_val.dig100+0x30);
          //lcd_hex(gPARAM_RRX_buf_lat[6]);
          }
-         if(!(gDisp_BUF_3[0] == 0))
-         {
-           lcd_set_cursor(2,4);
-          lcd_hex(gDisp_BUF_3[1]);
-          lcd_hex(gDisp_BUF_3[2]);
-          lcd_hex(gDisp_BUF_3[3]);
-          lcd_hex(gDisp_BUF_3[4]);
-          gDisp_BUF_3[0] = 0;
-           
-         }
       }
       else if(((gPARAM_actflag & 0x80) == 0x80) && !RF_TX_PENDING())
       {
@@ -853,9 +837,12 @@ int main()
         //compose poll
         gPARAM_RFTX_buf_leng = mst_compose_rf_poll(&gPARAM_RFTX_buf[0],gPARAM_APOLL_SID[gPARAM_APOLL_cnt]);
         
-          lcd_set_cursor(3,0);
-          //lcd_hex(gPARAM_RFTX_buf[0]);
-          //lcd_hex(gPARAM_RFTX_buf[2]);
+          // [alive] 目前正在輪詢哪一台，顯示在第 0 行第 6-7 格。
+          //   原本寫在 lcd_set_cursor(3,0)，但這塊是 1602（i2c_lcd.h 的 MAX_LINES 2 /
+          //   MAX_CHARS 16）。lcd_set_cursor() 對第 2、3 行是照 20x4 的 DDRAM 位址
+          //   （0x94 / 0xd4）去算的，在 1602 上那些位址落在面板顯示不到的區域，
+          //   所以寫了也看不見。搬到第 0 行才真的看得到目前的輪詢對象。
+          lcd_set_cursor(0,6);
           lcd_hex(gPARAM_RFTX_buf[3]);
           
         actflag_set(0x20);

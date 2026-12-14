@@ -28,7 +28,6 @@ uint8_t gPARAM_RFTX_buf_leng;
 uint8_t gPARAM_RFRX_buf[32];
 uint8_t gPARAM_RFRX_buf_lat[32];
 uint8_t gDisp_BUF_2[8];
-uint8_t gDisp_BUF_3[8];
 //
 uint8_t gPARAM_APOLL_SID[8]= {0x81,0x82,0x83,0x84,0,0,0,0};
 uint8_t gPARAM_APOLL_en;
