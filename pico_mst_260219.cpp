@@ -112,6 +112,7 @@ void param_init(void)
     gPARAM_APOLL_en = 0;
     gPARAM_APOLL_cnt=0;
     gPARAM_APOLL_tick=0;
+    gPARAM_bcn_boot_left=0;   // [beacon] 真正的起始值在 rtc_sync() 之後才設
     // 輪詢的台數 = gPARAM_APOLL_cnt_lmt + 1，SID 取自 gPARAM_APOLL_SID[]（main.h，最多 8 台）。
     // 一圈時間 = APOLL_INTERVAL_100MS x 100 ms x (gPARAM_APOLL_cnt_lmt + 1)。
     gPARAM_APOLL_cnt_lmt = 3;
@@ -318,8 +319,12 @@ bool repeating_timer_callback(__unused struct repeating_timer *t) {
       uint32_t sec_of_day = (uint32_t)Stru_curTime.hour * 3600u
                           + (uint32_t)Stru_curTime.min * 60u
                           + (uint32_t)Stru_curTime.sec;
-      if((sec_of_day % BEACON_INTERVAL_S) == 0)
+      // [beacon] 週期性 beacon，或開機後要補發的那幾次。
+      //   補發計數放在同一個條件裡，是為了維持下面 else-if 鏈的結構——
+      //   不補發的時候，顯示分支照樣輪得到。
+      if(((sec_of_day % BEACON_INTERVAL_S) == 0) || (gPARAM_bcn_boot_left > 0))
       {
+        if(gPARAM_bcn_boot_left > 0) { gPARAM_bcn_boot_left--; }
         actflag_set(0x10);//bcn
       }
       else if(gPARAM_fcnt_1s % 4 == 2)
@@ -546,7 +551,14 @@ int main()
       restore_interrupts(irq_s);
     }
     rtc_sync();   // [timer] 開機：對齊 RTC 的秒邊界，之後由 100 ms timer 接手
-    
+
+      // [beacon] 開機補發。放在這裡而不是主迴圈前面，是因為這一段在 RTC 讀取
+      //   成功的分支裡：時間已經是 RTC 的值了，補發出去才有意義。RTC 讀失敗
+      //   走 else 分支（LCD 顯示 "E"），那時時間無效，補發只會把錯的時間散出去，
+      //   所以那條路徑刻意不設這個計數。
+      //   實際送出是在主迴圈的 0x10 分支，那時 radio 已經在 RX 狀態。
+      gPARAM_bcn_boot_left = BEACON_BOOT_COUNT;
+
         } else {
     lcd_set_cursor(0,12);
     lcd_string("E");

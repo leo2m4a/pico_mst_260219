@@ -35,6 +35,9 @@ uint8_t gPARAM_APOLL_cnt;
 // [autopoll] 100 ms 跳數計數器，數到 APOLL_INTERVAL_100MS 就觸發一次輪詢。
 //   在 timer 回呼（中斷）裡遞增，所以要 volatile。
 volatile uint8_t gPARAM_APOLL_tick;
+// [beacon] 開機後還要補發幾次 beacon，由 BEACON_BOOT_COUNT 起始，每送一次減一。
+//   在 timer 回呼（中斷）裡遞減，所以要 volatile。
+volatile uint8_t gPARAM_bcn_boot_left;
 uint8_t gPARAM_APOLL_cnt_lmt;
 uint8_t gPARAM_APOLL_RXDATA[16];
 

@@ -27,7 +27,7 @@ static inline void actflag_clr(uint32_t m)
 #endif
 
 // 韌體版號：開機時顯示在 LCD，用來確認新程式真的燒進去了。每次改完程式請加一號。
-#define FW_VERSION "m014"
+#define FW_VERSION "m015"
 
 // ---------------------------------------------------------------------------
 // [autopoll] 自動輪詢的間隔
@@ -88,10 +88,26 @@ static inline void actflag_clr(uint32_t m)
 // beacon 送出間隔（秒）。時間點對齊時鐘（當日秒數 % 間隔 == 0）。
 // 必須能整除 86400（一天的秒數），這樣跨日時間隔才不會變。
 // 常用值：10、15、20、30、60、120、300、600、900、1800、3600
-#define BEACON_INTERVAL_S 20
+#define BEACON_INTERVAL_S 600
 #if (BEACON_INTERVAL_S < 1) || ((86400 % BEACON_INTERVAL_S) != 0)
 #error "BEACON_INTERVAL_S 必須 >= 1 且能整除 86400"
 #endif
+
+// [beacon] 開機後要補發幾次 beacon。
+//
+// 為什麼需要：slave 一上電是從 00:00:00 開始數（param_init() 把計數歸零），要等到
+//   收到第一個 beacon 才對得上。BEACON_INTERVAL_S 拉長到 600 秒之後，這個等待
+//   最久是 10 分鐘，期間 slave 顯示的時間是錯的。開機補發就幾乎立刻對上。
+//
+// 設 1（預設）= 開機送一次。缺點是這一次如果掉包，slave 就要等完整一個
+//   BEACON_INTERVAL_S。設 3 可以明顯降低這個風險，代價只有兩個封包的空中時間
+//   （SF7/BW125 下每個 41 ms），所以如果實測發現 slave 偶爾要等很久，調成 3。
+//   補發是連續幾秒各送一次，不是同一秒連送。
+// 設 0 = 不補發，回到原本的行為。
+//
+// 注意：這只解決「master 開機」。如果是 master 已經在跑、單獨重開某一台 slave，
+//   那台還是要等下一個週期性 beacon。
+#define BEACON_BOOT_COUNT 1
 
 // RTC 校正系統時鐘的時間點：每天 RTC_SYNC_HOUR_A 與 RTC_SYNC_HOUR_B 點的第 RTC_SYNC_MIN 分
 #define RTC_SYNC_HOUR_A 0
