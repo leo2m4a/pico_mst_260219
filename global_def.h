@@ -27,7 +27,15 @@ static inline void actflag_clr(uint32_t m)
 #endif
 
 // 韌體版號：開機時顯示在 LCD，用來確認新程式真的燒進去了。每次改完程式請加一號。
-#define FW_VERSION "m016"
+//
+// [格式] 開頭一個字母（m = master、s = slave），後面三碼是**十六進位**流水號。
+//   所以遞增順序是 ... 008, 009, 00a, 00b ... 00e, 00f, 010, 011 ...
+//   也就是 00f 的下一版是 010（不是 00a 跳到 010，也不是 019 跳到 020）。
+//   到目前為止用到的數字都只有 0-9，所以舊版號當成十六進位讀是一樣的值，
+//   不需要回頭重編。
+//   選十六進位是因為 LCD 上只有三格可用，十六進位每格的資訊量比較大：
+//   三碼十進位到 999 就滿了，十六進位可以到 fff（4095 版）。
+#define FW_VERSION "m017"
 
 // ---------------------------------------------------------------------------
 // [autopoll] 自動輪詢的間隔
@@ -91,6 +99,26 @@ static inline void actflag_clr(uint32_t m)
 #define BEACON_INTERVAL_S 20
 #if (BEACON_INTERVAL_S < 1) || ((86400 % BEACON_INTERVAL_S) != 0)
 #error "BEACON_INTERVAL_S 必須 >= 1 且能整除 86400"
+#endif
+
+// [autopoll x beacon] 輪詢間隔必須整除 beacon 間隔的跳數，兩者才會固定重合。
+//
+// 兩者都是從同一個 100 ms tick 推出來的：beacon 每 (BEACON_INTERVAL_S x 10) 跳、
+//   輪詢每 APOLL_INTERVAL_100MS 跳。整除的時候它們每隔一段就落在同一跳上，而
+//   主迴圈的旗標順序是 beacon(0x10) 排在輪詢(0x80) 之前、radio->transmit() 又是
+//   阻塞式的，所以重合時會乾淨地序列化：beacon 先送完，poll 晚 41 ms 出去，
+//   兩個都送得出去，誰也不會被吃掉。
+//
+// 不整除的話相位會慢慢漂移，beacon 遲早會落在「poll 已經送出、slave 的回應還在
+//   空中」的那大約 100 ms 窗口裡。那時 master 一發射就蓋掉那個回應，而且因為自己
+//   在發射，也收不到。以交握 97.8 ms、輪詢 2 秒估算，大約 5% 的 beacon 會這樣撞上，
+//   也就是七分鐘左右掉一次 poll。
+//
+//   症狀會是 slvstat 的 miss 計數出現零星的 1、找不到原因，而且只在特定參數組合下
+//   出現——這種 bug 幾個月後沒人查得出來，所以在編譯期擋掉。
+//   目前 200 % 20 == 0 是巧合，不是保證。
+#if (((BEACON_INTERVAL_S) * 10) % (APOLL_INTERVAL_100MS)) != 0
+#error "APOLL_INTERVAL_100MS 必須整除 BEACON_INTERVAL_S x 10，否則 beacon 會漂移到 poll 交握中間撞掉回應"
 #endif
 
 // [beacon] 開機後要補發幾次 beacon。
